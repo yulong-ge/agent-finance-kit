@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ths-favorite"
+version = "0.1.0"
+description = "A tool for managing Tong Hua Suo stock favorites"
+authors = [
+    {name = "sunnysab"}
+]
+readme = "README.md"
+license = {text = "GPL-3.0-or-later"}
+requires-python = ">=3.7"
+
+dependencies = [
+    "loguru",
+    "cryptography",
+    "requests",
+]
+
+[project.optional-dependencies]
+cli = [
+    "tabulate",
+    "wcwidth",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+]
+
+[project.urls]
+Homepage = "https://github.com/sunnysab/ths-favorite"
+Repository = "https://github.com/sunnysab/ths-favorite"
+
+[tool.setuptools]
+py-modules = [
+    "api",
+    "auth",
+    "client",
+    "config",
+    "constant",
+    "cookie",
+    "exceptions",
+    "main",
+    "models",
+    "service",
+    "storage",
+    "utils",
+]

@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+*.egg-link
+dist/
+build/
+*.whl
+
+# 虚拟环境
+venv/
+.venv/
+env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# 敏感文件 — 切勿提交
+ths_credentials.json
+config.json
+wencai_cookie.json
+*_cookie_cache.json
+*_cache.json
+
+# lock 文件（可重新生成）
+uv.lock
+poetry.lock

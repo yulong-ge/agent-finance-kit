@@ -1,0 +1,90 @@
+{
+  "is_synthetic": true,
+  "synthetic_notice": "人工构造离线只读模拟盘样例，不关联任何真实账户",
+  "account_type": "simulated_readonly",
+  "trade_date": "2026-06-12",
+  "fetched_at": "2026-06-12T15:40:00+08:00",
+  "funds": {
+    "total_assets": 205400.0,
+    "market_value": 44000.0,
+    "available_cash": 161400.0,
+    "frozen_cash": 0.0,
+    "total_pnl": 5400.0
+  },
+  "holdings": [
+    {
+      "code": "609001.SH",
+      "name": "示例算力",
+      "shares": 2000,
+      "available_shares": 0,
+      "cost_price": 20.5,
+      "market_price": 22.0,
+      "market_value": 44000.0,
+      "pnl": 3000.0,
+      "pnl_pct": 7.32,
+      "entry_date": "2026-06-12"
+    }
+  ],
+  "today_entrusts": [
+    {
+      "date": "2026-06-12",
+      "time": "09:42:15",
+      "code": "609001.SH",
+      "name": "示例算力",
+      "side": "买入",
+      "status": "已成",
+      "entrust_qty": 2000,
+      "filled_qty": 2000,
+      "entrust_price": 20.5,
+      "avg_fill_price": 20.5,
+      "contract_id": "SIM-E-001"
+    },
+    {
+      "date": "2026-06-12",
+      "time": "10:18:03",
+      "code": "009003.SZ",
+      "name": "示例光模块",
+      "side": "买入",
+      "status": "已撤",
+      "entrust_qty": 1000,
+      "filled_qty": 0,
+      "entrust_price": 19.9,
+      "avg_fill_price": 0.0,
+      "contract_id": "SIM-E-002"
+    }
+  ],
+  "today_deals": [
+    {
+      "date": "2026-06-12",
+      "time": "09:42:18",
+      "code": "609001.SH",
+      "name": "示例算力",
+      "side": "买入",
+      "qty": 2000,
+      "price": 20.5,
+      "amount": 41000.0,
+      "contract_id": "SIM-E-001",
+      "deal_id": "SIM-D-001",
+      "source": "today"
+    }
+  ],
+  "history_deals": [
+    {
+      "date": "2026-06-11",
+      "time": "14:52:00",
+      "code": "689004.SH",
+      "name": "示例电网",
+      "side": "卖出",
+      "qty": 1000,
+      "price": 15.0,
+      "amount": 15000.0,
+      "contract_id": "SIM-E-000",
+      "deal_id": "SIM-D-000",
+      "source": "history",
+      "fee": 5.0,
+      "stamp_tax": 7.5,
+      "other_fee": 0.2,
+      "net_amount": 14987.3
+    }
+  ]
+}

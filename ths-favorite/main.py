@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
+from __future__ import annotations
+
 import argparse
 import importlib
 import sys
@@ -252,13 +254,17 @@ def list_stocks(manager: PortfolioManager, group_name: str) -> None:
         return
 
     groups = manager.get_all_groups(include_self_stocks=True)
-    if group_name not in groups:
-        print(f"未找到名为 '{group_name}' 的分组")
+    group = groups.get(group_name)
+    if group is None:
+        for candidate in groups.values():
+            if candidate.group_id == group_name:
+                group = candidate
+                break
+    if group is None:
+        print(f"未找到名为或ID为 '{group_name}' 的分组")
         return
-
-    group = groups[group_name]
     if not group.items:
-        print(f"分组 '{group_name}' (ID: {group.group_id}) 暂无股票。")
+        print(f"分组 '{group.name}' (ID: {group.group_id}) 暂无股票。")
         return
 
     rows = []
@@ -273,7 +279,7 @@ def list_stocks(manager: PortfolioManager, group_name: str) -> None:
             ]
         )
 
-    print(f"分组 '{group_name}' (ID: {group.group_id}) 包含 {len(group.items)} 个股票:")
+    print(f"分组 '{group.name}' (ID: {group.group_id}) 包含 {len(group.items)} 个股票:")
     print(_render_table(rows, headers=["代码", "市场", "加入价", "加入时间"]))
 
 

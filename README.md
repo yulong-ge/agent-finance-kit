@@ -1,113 +1,71 @@
 # Agent Finance Kit
 
-一套面向 AI Agent 的中国 A 股自选股管理工具集。支持同花顺、东方财富双平台自选股 CRUD，以及问财 AI 选股分析。
+一套面向 AI Agent 与本地研究者的中国 A 股脱敏复盘、自选与题材治理、只读模拟盘归因、异步投递分流与多平台自选工具集。
 
-专为 [Hermes Agent](https://github.com/NousResearch/hermes-agent) 等 AI 框架设计，也可作为独立 CLI 使用。
+核心工作流包（`agent-finance-kit`）仅依赖 **Python 3.10+ 标准库**，默认离线、默认只读预览、遵循 fail-fast 原则，**不包含任何实盘下单能力**。
 
-## 工具列表
+## 立即运行离线样例（可直接复制）
 
-| 工具 | 说明 |
+```bash
+uv run agent-finance-kit demo --output-dir ./runtime/offline-demo
+```
+
+重复执行同一命令将自动验证幂等性（既有已验真报告优先复用，下游投递返回 `unchanged`，不会重复写入）：
+
+```bash
+uv run agent-finance-kit demo --output-dir ./runtime/offline-demo
+```
+
+## 工具与能力总览
+
+| 模块 | 路径 | 说明 |
+|------|------|------|
+| **核心工作流 CLI/库** | [`src/agent_finance_kit/`](./src/agent_finance_kit) | 交易日与证据强校验、八章复盘生成与验真、ST/全角 ST 排除与多空互斥治理、只读模拟盘归因、盘中实时/盘后异步分流、视频授权与完整性分级、去重投递与下游独立重试 |
+| **经验手册（中文）** | [`docs/astock-workflow-handbook.md`](./docs/astock-workflow-handbook.md) | 脱敏沉淀的复盘结构、分组裁决、七栏盯盘、模拟盘隔离与投递分流规范 |
+| **离线合成样例** | [`examples/offline_demo/`](./examples/offline_demo) | 明确标注的人工构造数据，不含真实账户/自选/字幕/私有 ID |
+| **防泄露扫描脚本** | [`scripts/scan_leaks.py`](./scripts/scan_leaks.py) | 检查凭据、私有路径、内网 IP、文档/群 ID、敏感文件名与图片元数据 |
+| **同花顺自选工具** | [`ths-favorite/`](./ths-favorite) | 可选外接工具：同花顺分组查询/增删、Cookie 原子私有权限缓存（`0600`） |
+| **东方财富自选工具** | [`em-favorite/`](./em-favorite) | 可选外接工具：东方财富自选 CRUD、环境变量配置、`--dry-run` 与 fail-fast 错误退出 |
+| **问财 AI 对话** | [`iwencai-chat/`](./iwencai-chat) | 可选外接工具：纯标准库 SSE 流式接口、增量 UTF-8 解码与错误显式透出 |
+| **Agent Skills** | [`skills/`](./skills) | `astock-review-workflow`、`portfolio-governance`、`finance-delivery-routing`、`long-image-portfolio-sync`、`ths-favorite`、`em-favorite`、`iwencai-chat` |
+
+## 可直接运行 vs 可选外接服务 vs 未实测项
+
+| 类别 | 内容 |
 |------|------|
-| **[ths-favorite](./ths-favorite)** | 同花顺自选股管理（分组增删改、股票增删、动态分组、自选股实时同步） |
-| **[em-favorite](./em-favorite)** | 东方财富自选股管理（分组增删改、股票增删、置顶，API 全逆向） |
-| **[iwencai-chat](./iwencai-chat)** | 问财 AI 对话（逆向 SSE 接口，获取自然语言选股分析） |
-| **[long-image-portfolio-sync](./skills/long-image-portfolio-sync)** | 长图→智能分块→视觉识别→批量更新自选股分组 |
+| **开箱即用（离线）** | `agent-finance-kit` 全部 CLI 与库能力（日历校验、双源证据校验、防跨日回填、八章报告生成与校验、四栏治理预览、隔离本地文件写入与备份回读、模拟盘归因、事件分流、视频授权/完整性分级、投递去重与下游重试、`scan_leaks.py`、`iwencai-chat` 离线 mock 测试、`em-favorite` `--dry-run` 与单元测试、`long-image-portfolio-sync` 只读预览与分块逻辑） |
+| **可选外接服务与依赖** | 同花顺移动端账号或 Cookie（`ths-favorite` 依赖 `loguru`、`cryptography`、`requests`，CLI 可选 `tabulate`、`wcwidth`）；东方财富网页 Cookie（`em-favorite` 依赖 `requests`）；问财 Cookie（`iwencai-chat` 仅依赖标准库）；长图分块工具 `smart_chunk.py` 可选依赖 `Pillow`、`NumPy` |
+| **未实测项与安全边界** | 离线开发与 GitHub CI **不执行**任何真实平台登录、线上 Cookie 校验、云端自选写入、群消息通知或付费内容抓取；所有云端写入必须由用户在本地显式授权、先备份再回读；**禁止实盘下单** |
 
-## 快速开始
-
-### 1. ths-favorite（同花顺）
+## 安装与验证
 
 ```bash
-cd ths-favorite
-pip install -e .
+# 安装核心包与开发测试依赖
+uv sync --dev
 
-# 配置认证（二选一）
-# 方式 A：账号密码
-cp ths_credentials.example.json ths_credentials.json
-# 编辑填入你的同花顺手机号和密码
+# 运行核心离线测试套件
+uv run pytest -v tests
 
-# 方式 B：浏览器 Cookie 注入（更安全）
-# 从同花顺移动端或网页版提取 Cookie
+# 运行 ths-favorite 单元测试
+PYTHONPATH=ths-favorite uv run --no-project \
+  --with pytest --with loguru --with cryptography --with requests --with tabulate --with wcwidth \
+  pytest -v ths-favorite/tests
 
-# 使用
-python main.py list                    # 列出所有分组
-python main.py self list               # 查看自选股（实时）
-python main.py stock add "AI应用" 600519.SH  # 添加股票
-python main.py group add "新能源"            # 创建静态分组
-python main.py group add "涨停板" -q "今日涨停"  # 创建动态分组（问财条件）
+# 运行防泄露扫描
+uv run python scripts/scan_leaks.py --tracked
 ```
 
-### 2. em-favorite（东方财富）
+## 许可证核对说明
 
-```bash
-cd em-favorite
+当前仓库许可证元数据尚待维护者人工确认，本文如实记录核对现状（未擅自变更任何许可文件）：
 
-# 配置认证（只需 Cookie）
-cp config.example.json config.json
-# 编辑填入从 quote.eastmoney.com/zixuan 提取的 Cookie
-
-# 使用
-python main.py list                    # 列出所有分组
-python main.py listgroup -g "自选股"    # 查看分组股票
-python main.py stockadd -g "自选股" 600519 000001  # 添加股票
-python main.py groupadd "新能源"       # 创建分组
-```
-
-### 3. iwencai-chat（问财 AI）
-
-```bash
-cd iwencai-chat
-
-# 配置认证
-cp wencai_cookie.example.json wencai_cookie.json
-# 编辑填入从 www.iwencai.com 提取的 Cookie
-
-# 使用
-python iwencai_chat.py "贵州茅台筹码分布"
-python iwencai_chat.py "今日涨停个股有什么共性"
-```
-
-## 功能特性
-
-### ths-favorite
-- ✅ 账号密码自动登录 + Cookie 注入双模式
-- ✅ 静态分组 CRUD（创建/删除/重命名）
-- ✅ **动态分组创建**（一句话问财条件 → 自动选股分组）
-- ✅ 股票添加/删除（支持 A 股/港股/美股/ETF/北交所）
-- ✅ 自选股实时同步（V2 API，强制刷新无缓存）
-- ✅ 分组分享
-
-### em-favorite
-- ✅ 只需 Cookie（appkey 全局硬编码，无需提取）
-- ✅ 分组 CRUD（创建/删除/重命名）
-- ✅ 股票添加/删除（支持 A 股/港股/美股/ETF/板块）
-- ✅ 股票置顶
-- ✅ PortfolioManager 类（用于批量脚本操作）
-- ✅ 完整的 API 逆向（12 个端点）
-
-### iwencai-chat
-- ✅ SSE 流式接口（实时输出）
-- ✅ 深度思考模式
-- ✅ 无第三方依赖（纯标准库）
-
-## Agent 集成
-
-每个工具目录下包含 Hermes Agent 的 SKILL.md，描述了 Agent 调用规范。也可用于其他 AI 框架（Claude Code、Cursor 等）。
-
-## API 逆向参考
-
-| 平台 | API 端点 | 协议 |
-|------|---------|------|
-| 同花顺 | `ugc.10jqka.com.cn/optdata/selfgroup/` | REST + Cookie |
-| 同花顺自选股 | `t.10jqka.com.cn/newcircle/group/` | REST + Cookie |
-| 东方财富 | `myfavor.eastmoney.com/v4/webouter/` | JSONP + Cookie |
-| 问财 AI | `www.iwencai.com/gateway/aime/stream-query` | SSE + Cookie |
+- 根目录 [`LICENSE`](./LICENSE) 正文为 **MIT License** 文本，但末尾附有一行第三方来源说明，导致 GitHub `licenseInfo` 自动识别为 **`Other`**。
+- [`ths-favorite/pyproject.toml`](./ths-favorite/pyproject.toml) 与 [`ths-favorite/README.md`](./ths-favorite/README.md) 明确声明 **`GPL-3.0-or-later`**（其致谢上游仓库未在 GitHub 元数据中声明标准 SPDX 许可证）。
+- [`em-favorite/`](./em-favorite) 致谢参考的 `zvtvz/eastmoneypy` 在 GitHub 上为 **MIT**。
+- 根目录新增核心包 `src/agent_finance_kit/` 仅依赖 Python 标准库，无新增第三方运行时依赖。
+- **待人工确认**：是否需要按子目录拆分/明示许可证边界（例如保留 `ths-favorite` 的 `GPL-3.0-or-later` 并清理根目录 `LICENSE` 附注，使其正确被识别），请由仓库维护者决定。
 
 ## 致谢
 
-- [sunnysab/ths-favorite](https://github.com/sunnysab/ths-favorite) — ths-favorite 的原始实现
-- [zvtvz/eastmoneypy](https://github.com/zvtvz/eastmoneypy) — 东财 API 逆向参考
-
-## License
-
-MIT
+- `sunnysab/ths-favorite` — 同花顺自选股工具原始参考
+- `zvtvz/eastmoneypy` — 东方财富 API 参考

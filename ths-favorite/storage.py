@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 import time
 from typing import Any, Dict, List, Optional
 
@@ -187,13 +188,23 @@ def write_cookie_cache(
         entry.update(extra_fields)
     cache_data[cache_key] = entry
 
-    dir_name = os.path.dirname(cache_path)
-    if dir_name:
-        os.makedirs(dir_name, exist_ok=True)
+    dir_name = os.path.dirname(cache_path) or "."
+    os.makedirs(dir_name, exist_ok=True)
 
+    tmp_path: Optional[str] = None
     try:
-        with open(cache_path, "w", encoding="utf-8") as fp:
+        fd, tmp_path = tempfile.mkstemp(prefix=".ths_cookie_", suffix=".tmp", dir=dir_name)
+        with os.fdopen(fd, "w", encoding="utf-8") as fp:
             json.dump(cache_data, fp, ensure_ascii=False, indent=2)
+            fp.flush()
+            os.fsync(fp.fileno())
+        os.chmod(tmp_path, 0o600)
+        os.replace(tmp_path, cache_path)
+        tmp_path = None
         logger.info(f"已更新 cookies 缓存: {cache_path} -> {cache_key}")
-    except Exception:
+    except OSError:
         logger.exception("写入 cookies 缓存文件失败。")
+        raise
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            os.unlink(tmp_path)

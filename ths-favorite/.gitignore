@@ -122,4 +122,5 @@ dmypy.json
 # Project specific
 favorite.json
 *.json
+!*.example.json
 .worktrees/

@@ -106,8 +106,19 @@ class SelfstockCliTest(unittest.TestCase):
         with patch("main.print"):
             list_stocks(manager, SELF_STOCK_DEFAULT_NAME)
 
-        manager.get_self_stocks.assert_called_once_with(name=SELF_STOCK_DEFAULT_NAME)
+        manager.get_self_stocks.assert_called_once_with(refresh=True, name=SELF_STOCK_DEFAULT_NAME)
         manager.get_all_groups.assert_not_called()
+
+    def test_list_group_resolves_by_group_id(self):
+        manager = Mock()
+        manager.get_all_groups.return_value = {
+            "消费": StockGroup(name="消费", group_id="0_35", items=[]),
+        }
+
+        with patch("main.print") as mock_print:
+            list_stocks(manager, "0_35")
+
+        self.assertIn("分组 '消费' (ID: 0_35) 暂无股票。", mock_print.call_args_list[0].args[0])
 
     @patch("main.importlib.import_module", side_effect=ImportError("missing tabulate"))
     def test_list_groups_raises_friendly_error_when_cli_dependency_is_missing(self, _mock_import):

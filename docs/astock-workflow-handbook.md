@@ -89,4 +89,5 @@
   ```bash
   uv run python scripts/scan_leaks.py --tracked
   ```
+- 如需在不入库的前提下额外校验私有词表，可在运行时通过 `--extra-pattern <正则>`、`--extra-patterns-file <词表文件>` 或环境变量 `AFK_LEAK_EXTRA_PATTERNS`（按行分隔）私下注入；扫描器不会在报错或输出中回显注入词或命中原文。
 - 若在历史提交中发现敏感信息，不要在公开 PR、diff 删除行或 CI 日志中重复暴露原文；应私下记录脱敏位置并由维护者评估轮换凭据与历史治理。

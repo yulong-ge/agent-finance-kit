@@ -85,9 +85,22 @@
 ## 6. 脱敏与防泄露自检
 
 - 运行时输出与个人配置统一写入已忽略目录（如 `./runtime/`），不得提交真实凭据、Cookie、备份、账本或本地路径。
-- 提交与 CI 前运行：
+- 提交与 CI 前运行（将分开报告最新已跟踪树与逐提交历史，包含 `scan_leaks.py` 自身及完整增删补丁）：
   ```bash
+  # 扫描最新已跟踪文件树
   uv run python scripts/scan_leaks.py --tracked
+
+  # 首次推送前：逐提交扫描待推送范围并同时核对最新树
+  uv run python scripts/scan_leaks.py --tracked --commit-range origin/main..HEAD
+
+  # 如需验证打包产物，先构建至仓库外临时目录再扫描 sdist/wheel
+  uv build --out-dir /tmp/afk-dist-check
+  uv run python scripts/scan_leaks.py --archive /tmp/afk-dist-check
+  rm -rf /tmp/afk-dist-check
   ```
-- 如需在不入库的前提下额外校验私有词表，可在运行时通过 `--extra-pattern <正则>`、`--extra-patterns-file <词表文件>` 或环境变量 `AFK_LEAK_EXTRA_PATTERNS`（按行分隔）私下注入；扫描器不会在报错或输出中回显注入词或命中原文。
+- 如需在不入库的前提下额外校验私有词表，可在运行时通过 `--extra-pattern <正则>`、`--extra-patterns-file <词表文件>` 或环境变量 `AFK_LEAK_EXTRA_PATTERNS`（按行分隔）私下注入；扫描器不会在报错或输出中回显注入词或命中原文。示例（仅占位词）：
+  ```bash
+  AFK_LEAK_EXTRA_PATTERNS="$(printf '%s\n' 'EXAMPLE_INTERNAL_HOST' 'EXAMPLE_PRIVATE_MOUNT')" \
+    uv run python scripts/scan_leaks.py --tracked --commit-range origin/main..HEAD
+  ```
 - 若在历史提交中发现敏感信息，不要在公开 PR、diff 删除行或 CI 日志中重复暴露原文；应私下记录脱敏位置并由维护者评估轮换凭据与历史治理。

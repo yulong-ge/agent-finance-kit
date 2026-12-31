@@ -1,0 +1,81 @@
+{
+  "is_synthetic": true,
+  "synthetic_notice": "人工构造离线分流与视频授权分级样例",
+  "prior_verified_receipts": [
+    {
+      "date": "2026-06-11",
+      "delivered_at": "2026-06-12T00:50:00+08:00",
+      "report_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "verified": true
+    }
+  ],
+  "events": [
+    {
+      "event_key": "dynamic:demo-intraday-001",
+      "kind": "dynamic",
+      "title": "盘中动态示例（晚抓取仍按原帖时间分流实时通道）",
+      "published_at": "2026-06-12T09:45:00+08:00",
+      "fetched_at": "2026-06-12T15:25:00+08:00",
+      "source_ref": "synthetic_dynamic_feed"
+    },
+    {
+      "event_key": "dynamic:demo-postclose-002",
+      "kind": "dynamic",
+      "title": "盘后动态示例（15:00 后走异步阅读通道）",
+      "published_at": "2026-06-12T15:10:00+08:00",
+      "fetched_at": "2026-06-12T15:12:00+08:00",
+      "source_ref": "synthetic_dynamic_feed"
+    },
+    {
+      "event_key": "video:demo-postclose-003",
+      "kind": "post_market_video",
+      "title": "盘后总结视频示例",
+      "published_at": "2026-06-12T17:30:00+08:00",
+      "fetched_at": "2026-06-12T17:35:00+08:00",
+      "source_ref": "synthetic_video_feed"
+    },
+    {
+      "event_key": "teaching:demo-course-004",
+      "kind": "teaching_video",
+      "title": "授权教学视频归档示例",
+      "published_at": "2026-06-12T20:00:00+08:00",
+      "fetched_at": "2026-06-12T20:05:00+08:00",
+      "source_ref": "synthetic_teaching_feed"
+    }
+  ],
+  "videos": [
+    {
+      "asset_id": "DEMO-VID-FULL",
+      "title": "示例完整授权视频",
+      "authorized": true,
+      "authorization_basis": "synthetic_public_license",
+      "declared_mode": "full",
+      "declared_duration_sec": 600,
+      "media_duration_sec": 598,
+      "subtitle_coverage_ratio": 1.0,
+      "preview_authorized": false
+    },
+    {
+      "asset_id": "DEMO-VID-SUB",
+      "title": "示例全字幕驱动归档",
+      "authorized": true,
+      "authorization_basis": "synthetic_owner_authorized",
+      "declared_mode": "full_subtitle",
+      "declared_duration_sec": 1200,
+      "media_duration_sec": 180,
+      "subtitle_coverage_ratio": 0.99,
+      "preview_authorized": false
+    },
+    {
+      "asset_id": "DEMO-VID-PREVIEW",
+      "title": "示例获准试看片段",
+      "authorized": true,
+      "authorization_basis": "synthetic_preview_grant",
+      "declared_mode": "authorized_preview",
+      "declared_duration_sec": 900,
+      "media_duration_sec": 180,
+      "subtitle_coverage_ratio": 0.2,
+      "preview_authorized": true
+    }
+  ]
+}

@@ -189,11 +189,17 @@ def download_selfstock_detail(
 def _decode_detail_blob(detail_blob: str) -> List[Dict[str, Any]]:
     if not detail_blob:
         return []
-    decoded_bytes = base64.b64decode(detail_blob)
-    decoded_str = decoded_bytes.decode("utf-8")
-    if not decoded_str.strip():
-        return []
-    return json.loads(decoded_str)
+    try:
+        decoded_bytes = base64.b64decode(detail_blob)
+        decoded_str = decoded_bytes.decode("utf-8")
+        if not decoded_str.strip():
+            return []
+        data = json.loads(decoded_str)
+    except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise THSAPIError("selfstock_detail", f"详情载荷解码失败: {exc}") from exc
+    if not isinstance(data, list):
+        raise THSAPIError("selfstock_detail", "详情载荷格式不正确，期望列表")
+    return data
 
 
 def _extract_self_stock_v2_result(payload: Any, action_name: str) -> Any:
@@ -220,7 +226,10 @@ def download_self_stocks_v2(
         response.raise_for_status()
     except requests.RequestException as exc:
         raise THSNetworkError("我的自选", str(exc)) from exc
-    payload = response.json()
+    try:
+        payload = response.json()
+    except (ValueError, json.JSONDecodeError) as exc:
+        raise THSAPIError("我的自选", f"响应非有效 JSON: {exc}") from exc
     result = _extract_self_stock_v2_result(payload, "我的自选")
     if not isinstance(result, list):
         raise THSAPIError("我的自选", "响应缺少 result 列表")
@@ -254,7 +263,10 @@ def modify_self_stock_v2(
         response.raise_for_status()
     except requests.RequestException as exc:
         raise THSNetworkError("我的自选", str(exc)) from exc
-    payload = response.json()
+    try:
+        payload = response.json()
+    except (ValueError, json.JSONDecodeError) as exc:
+        raise THSAPIError("我的自选", f"响应非有效 JSON: {exc}") from exc
     _extract_self_stock_v2_result(payload, "我的自选")
     return payload
 

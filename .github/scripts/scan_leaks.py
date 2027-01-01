@@ -81,8 +81,6 @@ def _is_forbidden_filename(rel_path: str) -> bool:
     name = Path(rel_path).name
     if name.endswith(".example.json"):
         return False
-    if rel_path.startswith("examples/offline_demo/"):
-        return False
     return any(fnmatch.fnmatch(name, pat) for pat in _FORBIDDEN_FILE_GLOBS)
 
 

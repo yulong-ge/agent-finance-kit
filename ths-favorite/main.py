@@ -5,8 +5,11 @@ from __future__ import annotations
 
 import argparse
 import importlib
+import json
+import os
 import sys
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Optional
 
 from loguru import logger
@@ -114,6 +117,11 @@ def build_parser() -> argparse.ArgumentParser:
     global_parser = argparse.ArgumentParser(add_help=False)
     global_parser.add_argument("--username", default=argparse.SUPPRESS, help="登录账号")
     global_parser.add_argument("--password", default=argparse.SUPPRESS, help="登录密码")
+    global_parser.add_argument(
+        "--credentials-file",
+        default=argparse.SUPPRESS,
+        help="凭据 JSON 文件路径（包含 username 与 password，也可通过 THS_CREDENTIALS_FILE 指定）",
+    )
     global_parser.add_argument("--cookie-cache", default=argparse.SUPPRESS, help="自定义 cookies 缓存文件路径")
 
     parser = argparse.ArgumentParser(
@@ -128,6 +136,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="列出所有分组或指定分组",
     )
     list_parser.add_argument("-g", "--group", help="指定分组名称，列出该分组中的股票")
+    list_parser.add_argument("--json", action="store_true", help="输出结构化 JSON（供外部工具稳定解析）")
 
     group_parser = subparsers.add_parser(
         "group",
@@ -191,11 +200,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     self_subparsers = self_parser.add_subparsers(dest="self_command")
     self_subparsers.required = True
-    self_subparsers.add_parser(
+    self_list_parser = self_subparsers.add_parser(
         "list",
         parents=[global_parser],
         help="列出我的自选",
     )
+    self_list_parser.add_argument("--json", action="store_true", help="输出结构化 JSON")
 
     return parser
 
@@ -204,6 +214,7 @@ def apply_global_defaults(args: argparse.Namespace) -> None:
     defaults = {
         "username": None,
         "password": None,
+        "credentials_file": None,
         "cookie_cache": None,
     }
     for key, value in defaults.items():
@@ -211,12 +222,55 @@ def apply_global_defaults(args: argparse.Namespace) -> None:
             setattr(args, key, value)
 
 
-def list_groups(manager: PortfolioManager, group_name: Optional[str] = None) -> None:
+def _load_credentials_file(credentials_path: str) -> tuple[str, str]:
+    path = Path(credentials_path).expanduser()
+    if not path.is_file():
+        raise THSAPIError("认证", f"凭据文件不存在: {path}")
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise THSAPIError("认证", f"凭据文件解析失败 ({path}): {exc}") from exc
+    if not isinstance(payload, dict):
+        raise THSAPIError("认证", f"凭据文件格式无效，期望 JSON 对象: {path}")
+    username = str(payload.get("username") or "").strip()
+    password = str(payload.get("password") or "").strip()
+    if not username or not password:
+        raise THSAPIError("认证", f"凭据文件缺少非空 username 或 password: {path}")
+    if username == "your_phone_or_account" or password == "your_password_here":
+        raise THSAPIError("认证", f"凭据文件仍为模板占位值，请填写实际账号密码: {path}")
+    return username, password
+
+
+def _format_group_items(group: Any) -> list[str]:
+    return [
+        f"{item.code}.{item.market}" if item.market else item.code
+        for item in sorted(group.items, key=lambda entry: (entry.code, entry.market or ""))
+    ]
+
+
+def list_groups(
+    manager: PortfolioManager,
+    group_name: Optional[str] = None,
+    *,
+    json_output: bool = False,
+) -> None:
     if group_name:
-        list_stocks(manager, group_name)
+        list_stocks(manager, group_name, json_output=json_output)
         return
 
     groups = manager.get_all_groups(include_self_stocks=True)
+    if json_output:
+        payload = {
+            "groups": {
+                name: {
+                    "group_id": groups[name].group_id,
+                    "items": _format_group_items(groups[name]),
+                }
+                for name in sorted(groups.keys())
+            }
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return
     if not groups:
         print("未找到任何分组。")
         return
@@ -230,9 +284,22 @@ def list_groups(manager: PortfolioManager, group_name: Optional[str] = None) -> 
     print(_render_table(rows, headers=["分组名称", "分组ID", "股票数量"]))
 
 
-def list_stocks(manager: PortfolioManager, group_name: str) -> None:
+def list_stocks(manager: PortfolioManager, group_name: str, *, json_output: bool = False) -> None:
     if group_name == "我的自选":
         group = manager.get_self_stocks(refresh=True, name=group_name)
+        if json_output:
+            print(
+                json.dumps(
+                    {
+                        "name": group.name,
+                        "group_id": group.group_id,
+                        "items": _format_group_items(group),
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                )
+            )
+            return
         if not group.items:
             print(f"分组 '{group_name}' (ID: {group.group_id}) 暂无股票。")
             return
@@ -261,7 +328,22 @@ def list_stocks(manager: PortfolioManager, group_name: str) -> None:
                 group = candidate
                 break
     if group is None:
+        if json_output:
+            raise THSAPIError("查询分组", f"未找到名为或ID为 '{group_name}' 的分组")
         print(f"未找到名为或ID为 '{group_name}' 的分组")
+        return
+    if json_output:
+        print(
+            json.dumps(
+                {
+                    "name": group.name,
+                    "group_id": group.group_id,
+                    "items": _format_group_items(group),
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
         return
     if not group.items:
         print(f"分组 '{group.name}' (ID: {group.group_id}) 暂无股票。")
@@ -283,8 +365,21 @@ def list_stocks(manager: PortfolioManager, group_name: str) -> None:
     print(_render_table(rows, headers=["代码", "市场", "加入价", "加入时间"]))
 
 
-def list_self_stocks(manager: PortfolioManager) -> None:
+def list_self_stocks(manager: PortfolioManager, *, json_output: bool = False) -> None:
     group = manager.get_self_stocks(refresh=True)
+    if json_output:
+        print(
+            json.dumps(
+                {
+                    "name": group.name,
+                    "group_id": group.group_id,
+                    "items": _format_group_items(group),
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return
     if not group.items:
         print(f"分组 '{group.name}' (ID: {group.group_id}) 暂无股票。")
         return
@@ -338,21 +433,31 @@ def handle_stock_command(manager: PortfolioManager, args: argparse.Namespace) ->
 
 def handle_self_command(manager: PortfolioManager, args: argparse.Namespace) -> None:
     if args.self_command == "list":
-        list_self_stocks(manager)
+        list_self_stocks(manager, json_output=bool(getattr(args, "json", False)))
     else:
         raise THSAPIError("我的自选命令", f"未知的子命令 {args.self_command}")
 
 
 def execute(args: argparse.Namespace) -> None:
+    username = args.username
+    password = args.password
+    credentials_file = args.credentials_file or os.environ.get("THS_CREDENTIALS_FILE")
+    if credentials_file and not username and not password:
+        username, password = _load_credentials_file(credentials_file)
+
     manager_kwargs = {
-        "username": args.username,
-        "password": args.password,
+        "username": username,
+        "password": password,
         "cookie_cache_path": args.cookie_cache,
     }
 
     with PortfolioManager(**manager_kwargs) as manager:
         if args.command == "list":
-            list_groups(manager, getattr(args, "group", None))
+            list_groups(
+                manager,
+                getattr(args, "group", None),
+                json_output=bool(getattr(args, "json", False)),
+            )
         elif args.command == "group":
             handle_group_command(manager, args)
         elif args.command == "stock":

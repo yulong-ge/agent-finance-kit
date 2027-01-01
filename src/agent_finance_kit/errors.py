@@ -1,4 +1,4 @@
-"""Domain exception hierarchy for fail-fast finance workflows."""
+"""Domain exception hierarchy for agent-finance-kit."""
 
 from __future__ import annotations
 
@@ -8,28 +8,16 @@ class FinanceKitError(Exception):
 
 
 class ValidationError(FinanceKitError):
-    """Raised when structured input fails schema or invariant validation."""
+    """Raised when stock symbols, operations, or configuration inputs are invalid."""
 
 
-class CalendarError(FinanceKitError):
-    """Raised when trading-calendar data is missing, invalid, or mismatched."""
-
-
-class EvidenceError(FinanceKitError):
-    """Raised when market evidence violates traceability or freshness rules."""
-
-
-class GovernanceError(FinanceKitError):
-    """Raised when portfolio governance invariants fail."""
+class GuardError(FinanceKitError):
+    """Raised when safe-sync guard invariants or read-back checks fail."""
 
 
 class AuthorizationError(FinanceKitError):
-    """Raised when a protected or mutating operation lacks explicit authorization."""
+    """Raised when a mutating operation lacks explicit confirmation flags."""
 
 
-class VideoPolicyError(FinanceKitError):
-    """Raised when a video asset lacks authorization or fails completeness policy."""
-
-
-class DeliveryError(FinanceKitError):
-    """Raised when archiving, verification, routing, or downstream delivery fails."""
+class BackendError(FinanceKitError):
+    """Raised when a portfolio backend command or file operation fails."""

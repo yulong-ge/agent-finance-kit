@@ -4,11 +4,24 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent-finance-kit"
-version = "0.2.0"
-description = "Sanitized, fail-fast A-share review, portfolio governance, simulated-account attribution, and delivery routing toolkit for AI agents"
+version = "0.3.0"
+description = "Practical China A-share portfolio and query CLI tools, safe-sync guards, and self-contained AI agent skills"
 readme = "README.md"
+license = "MIT"
 requires-python = ">=3.10"
 dependencies = []
+
+[project.optional-dependencies]
+em = [
+    "requests>=2.31",
+]
+vision = [
+    "pillow>=10.0",
+    "numpy>=1.24",
+]
+dev = [
+    "pytest>=8.0",
+]
 
 [project.scripts]
 agent-finance-kit = "agent_finance_kit.cli:main"
@@ -24,9 +37,6 @@ package-dir = {"" = "src"}
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["agent_finance_kit*"]
-
-[tool.setuptools.package-data]
-agent_finance_kit = ["demo_data/*.txt", "demo_data/*.json"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

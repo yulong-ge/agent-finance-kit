@@ -12,7 +12,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 def _load_scanner():
-    spec = importlib.util.spec_from_file_location("scan_leaks", REPO_ROOT / "scripts" / "scan_leaks.py")
+    spec = importlib.util.spec_from_file_location("scan_leaks", REPO_ROOT / ".github" / "scripts" / "scan_leaks.py")
     assert spec and spec.loader
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -153,9 +153,9 @@ def test_per_commit_catches_added_then_deleted_while_tracked_is_clean(tmp_path: 
 
 def test_scanner_does_not_skip_itself(tmp_path: Path, capsys) -> None:
     scanner = _load_scanner()
-    target = tmp_path / "scripts" / "scan_leaks.py"
+    target = tmp_path / ".github" / "scripts" / "scan_leaks.py"
     target.parent.mkdir(parents=True)
-    shutil.copyfile(REPO_ROOT / "scripts" / "scan_leaks.py", target)
+    shutil.copyfile(REPO_ROOT / ".github" / "scripts" / "scan_leaks.py", target)
     synthetic_secret = "sk-" + "Q" * 24
     with target.open("a", encoding="utf-8") as fp:
         fp.write(f"\n# {synthetic_secret}\n")
@@ -163,7 +163,7 @@ def test_scanner_does_not_skip_itself(tmp_path: Path, capsys) -> None:
     code = scanner.main(["--path", str(tmp_path)])
     io_out = capsys.readouterr()
     assert code == 1
-    assert "scripts/scan_leaks.py" in io_out.out
+    assert ".github/scripts/scan_leaks.py" in io_out.out
     assert "secret_openai_key" in io_out.out
     assert synthetic_secret not in io_out.out
     assert synthetic_secret not in io_out.err

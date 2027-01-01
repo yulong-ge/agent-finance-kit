@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """
-长图智能分块工具 — 按黄色标题条自动检测并结构化分块。
-可选依赖：Pillow + NumPy。
+长图智能分块工具 — 按浅黄色横向板块标题条自动检测并结构化分块。
+适用色域前提：标题条背景满足 RGB (R > 200, G > 180, B < 170)、单行占比 > 30%、连续高度 > 10px。
+可选依赖：Pillow + NumPy（可通过 `uv sync --extra vision` 或 `--with pillow --with numpy` 安装）。
 
 用法:
-    uv run --with pillow --with numpy python smart_chunk.py <image_path> <output_dir>
+    uv run --extra vision python skills/long-image-portfolio-sync/scripts/smart_chunk.py <image_path> <output_dir>
 输出:
     chunk_00.jpg, chunk_01.jpg, ... + manifest.json
 """

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import importlib.util
-import io
 import json
 import sys
 import types
@@ -9,6 +8,9 @@ from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
+
+from agent_finance_kit.errors import AuthorizationError, GuardError, ValidationError
+from agent_finance_kit.guard import LocalFilePortfolioBackend
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -36,7 +38,7 @@ def _load_module(name: str, rel_path: str, stub_requests: bool = False):
             sys.modules.pop("requests", None)
 
 
-def test_em_favorite_codes_config_and_fail_fast(tmp_path: Path, monkeypatch) -> None:
+def test_em_favorite_codes_dry_run_and_strict_errors(tmp_path: Path, monkeypatch) -> None:
     em = _load_module("em_favorite_main", "em-favorite/main.py", stub_requests=True)
 
     assert em.to_em_code("600519.SH") == "1$600519"
@@ -49,27 +51,44 @@ def test_em_favorite_codes_config_and_fail_fast(tmp_path: Path, monkeypatch) -> 
     with pytest.raises(ValueError):
         em.to_em_code("   ")
 
-    # Empty cookie cache must not crash with ValueError: max() arg is empty.
-    empty_cache = tmp_path / "empty_cache.json"
-    empty_cache.write_text("{}", encoding="utf-8")
+    # Dead cookie cache fallback is removed: missing config.json yields empty dict.
     monkeypatch.setattr(em, "CONFIG_PATH", str(tmp_path / "missing.json"))
-    monkeypatch.setattr(em, "COOKIE_CACHE_PATH", str(empty_cache))
     assert em.load_config() == {}
 
-    # --dry-run must work offline without cookie.
-    assert em.main(["stockadd", "-g", "测试组", "600519.SH", "--dry-run"]) == 0
+    # --dry-run works offline without cookie.
+    assert em.main(["stockadd", "-g", "观察池", "600519.SH", "--dry-run"]) == 0
+    assert em.main(["stocktop", "-g", "观察池", "600519.SH", "--dry-run"]) == 0
 
-    # PortfolioManager must fail fast on non-200 or state != 0.
+    # Non-JSON JSONP fails fast without undeclared demjson3 fallback.
+    bad_jsonp = Mock(status_code=200, text="jQuery({not valid json})")
+    monkeypatch.setattr(em.requests, "get", Mock(return_value=bad_jsonp))
+    pm = em.PortfolioManager(cookie="dummy=1")
+    with pytest.raises(em.EastMoneyError, match="非有效 JSON/JSONP"):
+        pm.get_groups()
+
+    # HTTP non-200 raises EastMoneyError.
     bad_http = Mock(status_code=500, text="server error")
     monkeypatch.setattr(em.requests, "get", Mock(return_value=bad_http))
-    pm = em.PortfolioManager(cookie="dummy=1")
     with pytest.raises(em.EastMoneyError, match="HTTP 500"):
         pm.get_groups()
 
-    bad_state = Mock(status_code=200, text='jQuery({"state": 1, "message": "denied"})')
-    monkeypatch.setattr(em.requests, "get", Mock(return_value=bad_state))
+    # Write methods raise EastMoneyError on business error (state != 0) instead of returning False.
+    def _mock_route(url, **_kw):
+        if url.endswith("/ggdefstkindexinfos"):
+            return Mock(status_code=200, text='jQuery({"state": 0, "data": {"ginfolist": [{"gname": "观察池", "gid": "1"}]}})')
+        return Mock(status_code=200, text='jQuery({"state": 1, "message": "denied"})')
+
+    monkeypatch.setattr(em.requests, "get", _mock_route)
     with pytest.raises(em.EastMoneyError, match="denied"):
-        pm.get_groups()
+        pm.add_stock("观察池", "600519.SH")
+    with pytest.raises(em.EastMoneyError, match="denied"):
+        pm.del_stock("观察池", "600519.SH")
+    with pytest.raises(em.EastMoneyError, match="denied"):
+        pm.create_group("新组")
+    with pytest.raises(em.EastMoneyError, match="denied"):
+        pm.del_group("观察池")
+    with pytest.raises(em.EastMoneyError, match="denied"):
+        pm.rename_group("观察池", "新名")
 
 
 def test_iwencai_chat_cookie_validation_and_utf8_stream(tmp_path: Path, monkeypatch) -> None:
@@ -83,7 +102,6 @@ def test_iwencai_chat_cookie_validation_and_utf8_stream(tmp_path: Path, monkeypa
     with pytest.raises(ValueError, match="占位"):
         wc.load_cookie(str(placeholder))
 
-    # Split a 3-byte Chinese UTF-8 character across chunk reads to verify incremental decoding.
     sse = 'data: {"answer_path":"other/openAnswer","section":{"text_answer":"涨停"}}\n\n'.encode("utf-8")
     cut = sse.index("涨".encode("utf-8")) + 1
     chunks = [sse[:cut], sse[cut:], b""]
@@ -115,70 +133,98 @@ def test_iwencai_chat_cookie_validation_and_utf8_stream(tmp_path: Path, monkeypa
     assert "流式读取中断" in err_res["error"]
 
 
-def test_long_image_smart_chunk_ranges_and_batch_sync_guards(tmp_path: Path) -> None:
+def test_smart_chunk_and_batch_sync_subprocess_isolation(tmp_path: Path) -> None:
     sc = _load_module("smart_chunk_mod", "skills/long-image-portfolio-sync/scripts/smart_chunk.py")
     ranges = sc.compute_content_ranges([(0, 19), (100, 119)], total_height=200, max_content_h=50)
-    # Must stop exactly at next band start (100), not 99, and produce no zero-height slices.
     assert ranges[0]["content_range"][0] == 20
     assert ranges[1]["content_range"][1] == 100
     assert ranges[-1]["content_range"][1] == 200
     with pytest.raises(ValueError, match="黄色标题条"):
         sc.compute_content_ranges([], total_height=200)
 
+    bs_path = REPO_ROOT / "skills" / "long-image-portfolio-sync" / "scripts" / "batch_sync.py"
+    bs_source = bs_path.read_text(encoding="utf-8")
+    # Static check: batch_sync.py must never import ths-favorite modules in-process.
+    for forbidden in ("from auth import", "from service import", "from storage import", "from api import"):
+        assert forbidden not in bs_source
+
     bs = _load_module("batch_sync_mod", "skills/long-image-portfolio-sync/scripts/batch_sync.py")
+    assert bs.DEFAULT_PROTECTED_GROUPS == ()
+
     ops_file = tmp_path / "ops.json"
-    ops_file.write_text(json.dumps([{"type": "add_only", "group": "算力", "stocks": ["609001.SH"]}]), encoding="utf-8")
+    ops_file.write_text(
+        json.dumps(
+            [
+                {
+                    "type": "add_only",
+                    "group": "观察池",
+                    "stocks": ["600519.SH"],
+                    "names": {"600519.SH": "贵州茅台"},
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
     assert bs.main(["--ops", str(ops_file), "--mode", "append"]) == 0
-    # Execute without confirm-write fails fast.
     assert bs.main(["--ops", str(ops_file), "--execute", "--backup-dir", str(tmp_path / "bk")]) == 1
 
-    with pytest.raises(PermissionError, match="手管保护"):
+    with pytest.raises(AuthorizationError, match="保护分组"):
         bs.validate_ops(
-            [{"type": "add_only", "group": "波段", "stocks": ["609001.SH"]}],
+            [{"type": "add_only", "group": "长线组", "stocks": ["600519.SH"], "names": {"600519.SH": "贵州茅台"}}],
             mode="append",
-            protected_groups={"波段", "识别度抱团"},
+            protected_groups=("长线组",),
         )
-    with pytest.raises(ValueError, match="ST"):
+    with pytest.raises(ValidationError, match="ST"):
         bs.validate_ops(
-            [{"type": "add_only", "group": "算力", "stocks": ["009008.SZ"], "names": {"009008.SZ": "＊ＳＴ样例"}}],
+            [{"type": "add_only", "group": "观察池", "stocks": ["000002.SZ"], "names": {"000002.SZ": "＊ＳＴ样例"}}],
             mode="append",
-            protected_groups={"波段"},
         )
-    with pytest.raises(ValueError, match="append"):
+    with pytest.raises(GuardError, match="append"):
         bs.validate_ops(
-            [{"type": "replace_same", "group": "算力", "old": ["609007.SH"], "new": ["609001.SH"]}],
+            [{"type": "replace_same", "group": "观察池", "new": ["600519.SH"], "names": {"600519.SH": "贵州茅台"}}],
             mode="append",
-            protected_groups={"波段"},
         )
 
-    class _FakePM:
-        def __init__(self) -> None:
-            self.groups = {"算力": {"609007"}, "波段": {"920901"}}
-            self._api = self
-
-        def query_groups(self):
-            return {
-                "group_list": [
-                    {"name": g, "content": "|".join(sorted(c)) + ",17"}
-                    for g, c in self.groups.items()
-                ]
-            }
-
-        def add_item_to_group(self, g: str, code: str) -> None:
-            self.groups.setdefault(g, set()).add(code[:6])
-
-        def delete_item_from_group(self, g: str, code: str) -> None:
-            self.groups[g].discard(code[:6])
-
-    fake = _FakePM()
-    res = bs.execute_ops(
-        fake,
-        [{"type": "replace_same", "group": "算力", "old": ["609007.SH"], "new": ["609001.SH"]}],
-        mode="replace",
-        protected_groups={"波段"},
-        backup_dir=tmp_path / "bk_exec",
-        sleep_sec=0.0,
+    state_file = tmp_path / "state.json"
+    state_file.write_text(json.dumps({"groups": {"观察池": ["000858.SZ"], "长期持有": ["510300.SH"]}}), encoding="utf-8")
+    replace_ops = tmp_path / "replace_ops.json"
+    replace_ops.write_text(
+        json.dumps(
+            [
+                {
+                    "type": "replace_same",
+                    "group": "观察池",
+                    "new": ["600519.SH"],
+                    "names": {"600519.SH": "贵州茅台"},
+                }
+            ]
+        ),
+        encoding="utf-8",
     )
-    assert res["execute"] is True and Path(res["backup_path"]).is_file()
-    assert fake.groups["算力"] == {"609001"}
-    assert fake.groups["波段"] == {"920901"}
+    assert (
+        bs.main(
+            [
+                "--ops",
+                str(replace_ops),
+                "--backend",
+                "local",
+                "--state",
+                str(state_file),
+                "--mode",
+                "replace",
+                "--protected-groups",
+                "长期持有",
+                "--execute",
+                "--confirm-write",
+                "--backup-dir",
+                str(tmp_path / "bk_local"),
+            ]
+        )
+        == 0
+    )
+    after = LocalFilePortfolioBackend(state_file).snapshot()
+    assert after == {"观察池": ["600519.SH"], "长期持有": ["510300.SH"]}
+
+    # Runtime check: importing and running batch_sync never loads ths-favorite modules.
+    assert "service" not in sys.modules
+    assert "auth" not in sys.modules

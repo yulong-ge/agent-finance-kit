@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from typing import Dict
 
 DEFAULT_HEADERS: Dict[str, str] = {
@@ -24,9 +25,21 @@ ENDPOINTS = {
     "share_group": "/optdata/sharing_service/open/api/sharing/v1/create",
 }
 
-GROUP_CACHE_FILE: str = "ths_favorite_cache.json"
-SELF_STOCK_CACHE_FILE: str = "ths_self_stock_cache.json"
-COOKIE_CACHE_FILE: str = "ths_cookie_cache.json"
+_CACHE_DIR = os.path.expanduser(os.environ.get("THS_CACHE_DIR", "")) if os.environ.get("THS_CACHE_DIR") else ""
+
+
+def _cache_path(env_override: str, filename: str) -> str:
+    explicit = os.environ.get(env_override)
+    if explicit:
+        return os.path.expanduser(explicit)
+    if _CACHE_DIR:
+        return os.path.join(_CACHE_DIR, filename)
+    return filename
+
+
+GROUP_CACHE_FILE: str = _cache_path("THS_GROUP_CACHE", "ths_favorite_cache.json")
+SELF_STOCK_CACHE_FILE: str = _cache_path("THS_SELF_STOCK_CACHE", "ths_self_stock_cache.json")
+COOKIE_CACHE_FILE: str = _cache_path("THS_COOKIE_CACHE", "ths_cookie_cache.json")
 COOKIE_CACHE_TTL_SECONDS: int = 24 * 60 * 60
 SELF_STOCK_GROUP_ID: str = "__selfstock__"
 SELF_STOCK_DEFAULT_NAME: str = "我的自选"

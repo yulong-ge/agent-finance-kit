@@ -25,29 +25,20 @@ class EastMoneyError(RuntimeError):
     """东方财富接口请求、解析或配置错误。"""
 
 
-def resolve_config_paths() -> Tuple[str, str, str]:
+def resolve_config_paths() -> Tuple[str, str]:
     """按环境变量 -> 当前目录 config.json -> XDG 风格默认目录解析配置路径。"""
     env_home = os.environ.get("EMFAVORITE_HOME")
     if env_home:
         home_dir = os.path.expanduser(env_home)
-        return (
-            home_dir,
-            os.path.join(home_dir, "config.json"),
-            os.path.join(home_dir, "em_cookie_cache.json"),
-        )
+        return home_dir, os.path.join(home_dir, "config.json")
     local_cfg = os.path.join(os.getcwd(), "config.json")
     if os.path.exists(local_cfg):
-        home_dir = os.getcwd()
-        return home_dir, local_cfg, os.path.join(home_dir, "em_cookie_cache.json")
+        return os.getcwd(), local_cfg
     home_dir = os.path.expanduser("~/.config/agent-finance-kit/em-favorite")
-    return (
-        home_dir,
-        os.path.join(home_dir, "config.json"),
-        os.path.join(home_dir, "em_cookie_cache.json"),
-    )
+    return home_dir, os.path.join(home_dir, "config.json")
 
 
-HOME_DIR, CONFIG_PATH, COOKIE_CACHE_PATH = resolve_config_paths()
+HOME_DIR, CONFIG_PATH = resolve_config_paths()
 
 # appkey 是东方财富网页端公开脚本中的全局标识
 APPKEY = "e9166c7e9cdfad3aa3fd7d93b757e9b1"
@@ -66,34 +57,16 @@ DEFAULT_HEADERS = {
 # ── 认证 ──────────────────────────────────────────────
 def load_config() -> Dict[str, Any]:
     """加载配置（Cookie）。"""
-    if os.path.exists(CONFIG_PATH):
-        try:
-            with open(CONFIG_PATH, encoding="utf-8") as f:
-                cfg = json.load(f)
-        except (OSError, json.JSONDecodeError) as exc:
-            raise EastMoneyError(f"配置文件解析失败: {CONFIG_PATH} ({exc})") from exc
-        if not isinstance(cfg, dict):
-            raise EastMoneyError(f"配置文件格式无效，期望 JSON 对象: {CONFIG_PATH}")
-        return cfg
-
-    if os.path.exists(COOKIE_CACHE_PATH):
-        try:
-            with open(COOKIE_CACHE_PATH, encoding="utf-8") as f:
-                cache = json.load(f)
-        except (OSError, json.JSONDecodeError) as exc:
-            raise EastMoneyError(f"Cookie 缓存文件解析失败: {COOKIE_CACHE_PATH} ({exc})") from exc
-        if not isinstance(cache, dict):
-            raise EastMoneyError(f"Cookie 缓存文件格式无效，期望 JSON 对象: {COOKIE_CACHE_PATH}")
-        valid_entries = [
-            entry for entry in cache.values()
-            if isinstance(entry, dict) and entry.get("cookie")
-        ]
-        if not valid_entries:
-            return {}
-        latest = max(valid_entries, key=lambda entry: float(entry.get("timestamp", 0)))
-        return {"cookie": str(latest["cookie"])}
-
-    return {}
+    if not os.path.exists(CONFIG_PATH):
+        return {}
+    try:
+        with open(CONFIG_PATH, encoding="utf-8") as f:
+            cfg = json.load(f)
+    except (OSError, json.JSONDecodeError) as exc:
+        raise EastMoneyError(f"配置文件解析失败: {CONFIG_PATH} ({exc})") from exc
+    if not isinstance(cfg, dict):
+        raise EastMoneyError(f"配置文件格式无效，期望 JSON 对象: {CONFIG_PATH}")
+    return cfg
 
 
 def get_cookie() -> str:
@@ -126,14 +99,8 @@ def _parse_jsonp(text: str) -> Dict[str, Any]:
         json_str = stripped
     try:
         payload = json.loads(json_str)
-    except json.JSONDecodeError:
-        try:
-            import demjson3  # type: ignore[import-not-found]
-            payload = demjson3.decode(json_str)
-        except ImportError as exc:
-            raise EastMoneyError(f"响应非有效 JSON/JSONP: {json_str[:200]}") from exc
-        except Exception as exc:
-            raise EastMoneyError(f"JSONP 解码失败: {exc}") from exc
+    except json.JSONDecodeError as exc:
+        raise EastMoneyError(f"响应非有效 JSON/JSONP: {json_str[:200]}") from exc
     if not isinstance(payload, dict):
         raise EastMoneyError("响应格式无效，期望 JSON 对象")
     return payload
@@ -398,44 +365,49 @@ class PortfolioManager:
             return []
         return [s.get("security", "") for s in result.get("stkinfolist", []) if isinstance(s, dict)]
 
-    def add_stock(self, group_name: str, code: str) -> bool:
+    def add_stock(self, group_name: str, code: str) -> None:
         gid = self.get_group_id(group_name)
         if not gid:
             raise EastMoneyError(f"找不到分组: {group_name}")
         em = to_em_code(code)
         data = self._request("as", {"g": gid, "sc": em})
-        ok, _ = _check_result(data)
-        return ok
+        ok, msg = _check_result(data)
+        if not ok:
+            raise EastMoneyError(f"添加股票失败 ({code} -> {group_name}): {msg}")
 
-    def del_stock(self, group_name: str, code: str) -> bool:
+    def del_stock(self, group_name: str, code: str) -> None:
         gid = self.get_group_id(group_name)
         if not gid:
             raise EastMoneyError(f"找不到分组: {group_name}")
         em = to_em_code(code)
         data = self._request("ds", {"g": gid, "sc": em})
-        ok, _ = _check_result(data)
-        return ok
+        ok, msg = _check_result(data)
+        if not ok:
+            raise EastMoneyError(f"删除股票失败 ({code} <- {group_name}): {msg}")
 
-    def create_group(self, name: str) -> bool:
+    def create_group(self, name: str) -> None:
         data = self._request("ag", {"gn": name})
-        ok, _ = _check_result(data)
-        return ok
+        ok, msg = _check_result(data)
+        if not ok:
+            raise EastMoneyError(f"创建分组失败 ({name}): {msg}")
 
-    def del_group(self, name: str) -> bool:
+    def del_group(self, name: str) -> None:
         gid = self.get_group_id(name)
         if not gid:
             raise EastMoneyError(f"找不到分组: {name}")
         data = self._request("dg", {"g": gid})
-        ok, _ = _check_result(data)
-        return ok
+        ok, msg = _check_result(data)
+        if not ok:
+            raise EastMoneyError(f"删除分组失败 ({name}): {msg}")
 
-    def rename_group(self, old_name: str, new_name: str) -> bool:
+    def rename_group(self, old_name: str, new_name: str) -> None:
         gid = self.get_group_id(old_name)
         if not gid:
             raise EastMoneyError(f"找不到分组: {old_name}")
         data = self._request("mg", {"g": gid, "gn": new_name})
-        ok, _ = _check_result(data)
-        return ok
+        ok, msg = _check_result(data)
+        if not ok:
+            raise EastMoneyError(f"重命名分组失败 ({old_name} -> {new_name}): {msg}")
 
 
 # ── CLI 命令 ───────────────────────────────────────────
@@ -590,16 +562,17 @@ def build_parser() -> argparse.ArgumentParser:
         description="东方财富自选股管理工具",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
-示例:
-  uv run python main.py login
-  uv run python main.py list
-  uv run python main.py listgroup -g "自选股"
-  uv run python main.py stockadd -g "自选股" 600519.SH 000001.SZ --dry-run
-  uv run python main.py stockdel -g "自选股" 600519.SH --dry-run
-  uv run python main.py groupadd "新能源" --dry-run
-  uv run python main.py groupdel "新能源" --dry-run
-  uv run python main.py grouprename "旧名" "新名" --dry-run
-  uv run python main.py verify
+示例（在仓库根目录执行，需先安装可选依赖 `uv sync --extra em` 或使用 `--with requests`）:
+  uv run --extra em python em-favorite/main.py login
+  uv run --extra em python em-favorite/main.py verify
+  uv run --extra em python em-favorite/main.py list
+  uv run --extra em python em-favorite/main.py listgroup -g "自选股"
+  uv run --extra em python em-favorite/main.py stockadd -g "自选股" 600519.SH 000001.SZ --dry-run
+  uv run --extra em python em-favorite/main.py stockdel -g "自选股" 600519.SH --dry-run
+  uv run --extra em python em-favorite/main.py stocktop -g "自选股" 600519.SH --dry-run
+  uv run --extra em python em-favorite/main.py groupadd "新能源" --dry-run
+  uv run --extra em python em-favorite/main.py groupdel "新能源" --dry-run
+  uv run --extra em python em-favorite/main.py grouprename "旧名" "新名" --dry-run
         """,
     )
     sub = parser.add_subparsers(dest="command")

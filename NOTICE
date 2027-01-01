@@ -1,0 +1,33 @@
+NOTICE — agent-finance-kit
+============================
+
+License Boundaries
+------------------
+
+1. Root repository (`src/agent_finance_kit/`, `em-favorite/`, `iwencai-chat/`,
+   `skills/`, `examples/`, `tests/`, `.github/`, and documentation)
+   Licensed under the MIT License. See the root `LICENSE` file.
+
+2. `ths-favorite/` subdirectory
+   Licensed separately under the GNU General Public License v3.0 or later
+   (GPL-3.0-or-later). See `ths-favorite/LICENSE` for the full license text
+   and `ths-favorite/pyproject.toml` for package metadata.
+
+Process Isolation
+-----------------
+
+Components under the MIT License (`src/agent_finance_kit/guard.py` and
+`skills/long-image-portfolio-sync/scripts/batch_sync.py`) do not import Python
+modules from `ths-favorite/` in-process. When configured to operate against
+TongHuaShun (`--backend ths`), they invoke `ths-favorite/main.py` solely as an
+external CLI subprocess over standard streams and exit codes.
+
+Upstream Acknowledgements
+-------------------------
+
+- `ths-favorite/` is derived from `sunnysab/ths-favorite`
+  (https://github.com/sunnysab/ths-favorite) with contributions noted in
+  `ths-favorite/README.md` (including `@Kerwin1202`).
+- `em-favorite/` draws API protocol inspiration from community EastMoney
+  portfolio tools such as `zvtvz/eastmoneypy`
+  (https://github.com/zvtvz/eastmoneypy).

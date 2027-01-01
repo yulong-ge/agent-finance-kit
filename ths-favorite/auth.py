@@ -13,6 +13,7 @@ Dependencies: ``requests`` and ``cryptography``. Install with
 import base64
 import hashlib
 import json
+import os
 import time
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
@@ -36,7 +37,8 @@ AUTH_BASE = "https://auth.10jqka.com.cn"
 UPASS_BASE = "https://upass.10jqka.com.cn"
 DOC_COOKIE_PATH = "/docookie2.php"
 USER_AGENT = "同花顺/7.0.10 CFNetwork/1333.0.4 Darwin/21.5.0"
-IMEI_ENCODED = "ZjI6MDY6NGE6NzI6MjQ6NTA="
+# Default synthetic device identifier for session consistency; override via THS_DEVICE_IMEI (base64).
+IMEI_ENCODED = os.environ.get("THS_DEVICE_IMEI") or "ZjI6MDY6NGE6NzI6MjQ6NTA="
 QSID = "8003"  # 设备类型标识，抓包得到的移动端取值
 PRODUCT = "S01"  # 代表同花顺客户端渠道
 SECURITIES = r"%E5%90%8C%E8%8A%B1%E9%A1%BA%E8%BF%9C%E8%88%AA%E7%89%88"  # URL 编码后的产品名称

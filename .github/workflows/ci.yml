@@ -20,10 +20,10 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install core package and dev dependencies
-        run: uv sync --dev
+      - name: Install core package with dev and optional extras
+        run: uv sync --dev --extra em --extra vision
 
-      - name: Run core offline test suite
+      - name: Run core, tool, guard, and leak-scanner tests
         run: uv run pytest -v tests
 
       - name: Run ths-favorite test suite
@@ -34,28 +34,45 @@ jobs:
             --with pytest --with loguru --with cryptography --with requests --with tabulate --with wcwidth \
             pytest -v ths-favorite/tests
 
-      - name: Run offline demo E2E and idempotency check
+      - name: Offline CLI and Skill command smoke checks
         run: |
-          uv run agent-finance-kit demo --output-dir /tmp/ci-demo
-          uv run python -c '
-          import json
-          s = json.loads(open("/tmp/ci-demo/demo_summary.json", encoding="utf-8").read())
-          assert s["report_status"] == "delivered" and s["report_reused_existing"] is False
-          assert s["governance_executed"] is False
-          '
-          uv run agent-finance-kit demo --output-dir /tmp/ci-demo
-          uv run python -c '
-          import json
-          s = json.loads(open("/tmp/ci-demo/demo_summary.json", encoding="utf-8").read())
-          assert s["report_reused_existing"] is True
-          assert all(item["status"] == "unchanged" for item in s["delivery"])
-          '
+          uv run agent-finance-kit symbol-check 600519.SH 300750.CYB 00700.HK --json
+          uv run agent-finance-kit sync-preview \
+            --ops examples/ops_pending.example.json \
+            --state examples/portfolio_state.example.json \
+            --mode replace \
+            --protected-groups "长期持有"
+          cp examples/portfolio_state.example.json /tmp/ci-afk-state.json
+          uv run agent-finance-kit sync-apply \
+            --ops examples/ops_pending.example.json \
+            --backend local \
+            --state /tmp/ci-afk-state.json \
+            --mode replace \
+            --protected-groups "长期持有" \
+            --execute \
+            --confirm-write \
+            --backup-dir /tmp/ci-afk-backups
+          uv run --extra em python em-favorite/main.py stockadd -g "观察池" 600519.SH --dry-run
+          uv run python iwencai-chat/iwencai_chat.py --help
+          uv run python skills/long-image-portfolio-sync/scripts/batch_sync.py \
+            --ops examples/ops_pending.example.json \
+            --state examples/portfolio_state.example.json \
+            --mode replace \
+            --protected-groups "长期持有"
+          uv run --extra vision python skills/long-image-portfolio-sync/scripts/smart_chunk.py --help
+          PYTHONPATH=ths-favorite uv run --no-project \
+            --with loguru --with cryptography --with requests --with tabulate --with wcwidth \
+            python ths-favorite/main.py list --help
 
       - name: Clean isolated venv install smoke test
         run: |
           uv venv /tmp/ci-clean-venv
           uv pip install --python /tmp/ci-clean-venv/bin/python .
-          /tmp/ci-clean-venv/bin/agent-finance-kit demo --output-dir /tmp/ci-clean-demo
+          /tmp/ci-clean-venv/bin/agent-finance-kit sync-preview \
+            --ops examples/ops_pending.example.json \
+            --state examples/portfolio_state.example.json \
+            --mode replace \
+            --protected-groups "长期持有"
 
       - name: Scan tracked files for leaks
-        run: uv run python scripts/scan_leaks.py --tracked
+        run: uv run python .github/scripts/scan_leaks.py --tracked
